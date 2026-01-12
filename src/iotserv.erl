@@ -12,7 +12,7 @@
 
 %% API
 -export([start_link/0]).
--export([add/5, delete/1, change/3, lookup/1, get_all/0]).
+-export([add/4, delete/1, change/3, lookup/1, get_all/0]).
 
 %% gen_server Function
 -export([init/1, handle_call/3, handle_cast/2, handle_info/2,
@@ -31,19 +31,12 @@ start_link() ->
 
 %% @doc Добавляет новое устройство.
 %% Параметры собираются в запись и отправляются серверу.
--spec add(integer(), string(), string(), number(), list()) -> ok.
-add(Id, Name, Address, Temp, Metrics) ->
-    Device = #device{
-        id = Id,
-        name = Name,
-        address = Address,
-        temperature = Temp,
-        metrics = Metrics
-    },
-    gen_server:call(?MODULE, {add, Device}).
+-spec add(string(), string(), number(), list()) -> {ok, integer()}.
+add(Name, Address, Temp, Metrics) ->
+    gen_server:call(?MODULE, {add, Name, Address, Temp, Metrics}).
 
 %% @doc Удаляет устройство по ID.
--spec delete(integer()) -> ok | {error, not_found}.
+-spec delete(integer()) -> ok | {error, term()}.
 delete(Id) ->
     gen_server:call(?MODULE, {delete, Id}).
 
@@ -72,7 +65,6 @@ get_all() ->
 %% Здесь происходит чтение JSON и запуск базы данных.
 init([]) ->
     %% Определяем путь к файлу конфигурации
-    %% code:priv_dir(iotserv) находит путь к папке priv установленного приложения
     PrivDir = code:priv_dir(iotserv),
     ConfigFile = filename:join(PrivDir, "config.json"),
 
@@ -86,15 +78,14 @@ init([]) ->
             %% Если ключа нет, упадет с ошибкой (это нормально для init, сервер не должен вставать без конфига).
             DetsPathBin = maps:get(<<"dets_path">>, ConfigMap),
 
-            %% Преобразуем binary путь в строку (list), так как dets:open_file любит списки
             DetsPath = binary_to_list(DetsPathBin),
 
             %% Инициализируем базу данных
             case iotserv_db:init(DetsPath) of
                 ok ->
-                    {ok, #{}}; %% Состояние сервера нам особо не нужно, оставляем пустым
+                    {ok, #{}};
                 {error, Reason} ->
-                    {stop, Reason} %% Остановка, если БД не открылась
+                    {stop, Reason}
             end;
         {error, Reason} ->
             io:format("CRITICAL: Config file not found at ~p~n", [ConfigFile]),
@@ -102,14 +93,26 @@ init([]) ->
     end.
 
 %% @doc Обработка синхронных вызовов (gen_server:call)
-handle_call({add, Device}, _From, State) ->
-    Result = iotserv_db:add_device(Device),
-    {reply, Result, State};
+handle_call({add, Name, Address, Temp, Metrics}, _From, State) ->
+    NewId = iotserv_db:get_next_id(),
 
+    Device = #device{
+        id = NewId,
+        name = Name,
+        address = Address,
+        temperature = Temp,
+        metrics = Metrics
+    },
+
+    iotserv_db:add_device(Device),
+    {reply, {ok, NewId}, State};
+
+%% @doc Обработка синхронных вызовов (gen_server:call)
 handle_call({delete, Id}, _From, State) ->
     Result = iotserv_db:delete_device(Id),
     {reply, Result, State};
 
+%% @doc Обработка синхронных вызовов (gen_server:call)
 handle_call({change, Id, Field, NewValue}, _From, State) ->
     Result = case iotserv_db:lookup_device(Id) of
         {ok, Device} ->

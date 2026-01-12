@@ -3,6 +3,10 @@
 OTP-приложение для управления базой данных IoT-устройств.
 Реализовано с использованием `gen_server`, `ETS`, `DETS` и `jsx`.
 
+**Изменения в версии 0.2.0:**
+*   Реализована автогенерация ID (клиент не передает ID вручную).
+*   Добавлена фильтрация служебных записей базы данных.
+
 ## Структура проекта
 
 *   **src/** - Исходный код Erlang.
@@ -37,23 +41,23 @@ OTP-приложение для управления базой данных IoT
 
 # API Функции
 
-* **iotserv:add**(Id, Name, Address, Temp, Metrics) - Добавить устройство.
+* **iotserv:add**(Name, Address, Temp, Metrics) -> {ok, Id} - Добавить устройство.
 
-* **iotserv:delete**(Id) - Удалить устройство.
+* **iotserv:delete**(Id) -> ok | {error, Reason} - Удалить устройство.
 
-* **iotserv:change**(Id, Param, Value) - Изменить параметр (temperature, metrics и др.).
+* **iotserv:change**(Id, Param, Value) -> ok | {error, Reason} - Изменить параметр (temperature, metrics и др.).
 
-* **iotserv:lookup**(Id) - Найти устройство по ID.
+* **iotserv:lookup**(Id) -> {ok, Device} | {error, not_found} - Найти устройство по ID.
 
-* **iotserv:get_all**() - Вывести список всех устройств.
+* **iotserv:get_all**() -> [Device] - Вывести список всех устройств.
 
 # Результаты тестирования (Shell)
 
 Ниже приведен лог работы с сервером из консоли rebar3 shell.
 ```
-1> iotserv:add(1, "r1", "L1C1", 20, [{work_time, 12000}]).
+1> iotserv:add("r1", "L1C1", 20, [{work_time, 12000}]).
 ok
-2> iotserv:add(2, "r2", "L1C2", 22, [{work_time, 15000}]).
+2> iotserv:add("r2", "L1C2", 22, [{work_time, 15000}]).
 ok
 3> iotserv:get_all().
 [{device,1,"r1","L1C1",20,[{work_time,12000}]},
